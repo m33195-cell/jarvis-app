@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jarvis Prototype</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0b0f19; color: #f1f5f9; padding: 24px; }
+    button { padding: 12px 18px; border-radius: 10px; border: 0; background: #2563eb; color: #fff; font-size: 16px; }
+    #log { margin-top: 18px; white-space: pre-wrap; background: #111827; padding: 14px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <h2>Jarvis Voice Prototype</h2>
+  <button id="startBtn">Start Listening</button>
+  <div id="log">Status: Ready</div>
+
+  <script>
+    const logEl = document.getElementById("log");
+    const startBtn = document.getElementById("startBtn");
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function speakFallback(text) {
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.02;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }
+
+    function playAudioBase64(base64) {
+      const audio = new Audio(`data:audio/mpeg;base64,${base64}`);
+      audio.play().catch(() => {});
+    }
+
+    async function askJarvis(prompt) {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt })
+      });
+      return await res.json();
+    }
+
+    if (!SpeechRecognition) {
+      logEl.textContent = "Is browser mein SpeechRecognition support nahi hai. Chrome use karein.";
+    } else {
+      const rec = new SpeechRecognition();
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.lang = "en-IN";
+
+      rec.onresult = async (event) => {
+        const transcript = event.results[event.results.length - 1][0].transcript.trim();
+        logEl.textContent = `You: ${transcript}`;
+
+        const lower = transcript.toLowerCase();
+        if (lower.includes("hey jarvis") || lower.includes("hi jarvis")) {
+          const greeting = "Hi, ji sir boliye, kya main kar sakta hoon aapke liye?";
+          logEl.textContent += `\nJarvis: ${greeting}`;
+          speakFallback(greeting);
+
+          const cleaned = transcript.replace(/\b(hey|hi)\s+jarvis\b/i, "").trim();
+          if (!cleaned) return;
+
+          const data = await askJarvis(cleaned);
+          logEl.textContent += `\nJarvis: ${data.text || "Error"}`;
+          if (data.audioBase64) playAudioBase64(data.audioBase64);
+          else if (data.text) speakFallback(data.text);
+          return;
+        }
+
+        const data = await askJarvis(transcript);
+        logEl.textContent += `\nJarvis: ${data.text || "Error"}`;
+        if (data.audioBase64) playAudioBase64(data.audioBase64);
+        else if (data.text) speakFallback(data.text);
+      };
+
+      rec.onerror = (e) => {
+        logEl.textContent = `Mic error: ${e.error}`;
+      };
+
+      startBtn.onclick = () => {
+        rec.start();
+        logEl.textContent = "Listening... bolo 'Hey Jarvis'";
+      };
+    }
+  </script>
+</body>
+</html>
